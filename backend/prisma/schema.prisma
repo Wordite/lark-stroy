@@ -1,0 +1,503 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// Better Auth
+// ============================================================
+
+model User {
+  id               String    @id
+  name             String
+  email            String
+  emailVerified    Boolean   @default(false)
+  image            String?
+  roleId           String?
+  role             String    @default("user")
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  banned           Boolean   @default(false)
+  twoFactorEnabled Boolean   @default(false)
+  lastOtpSentAt    DateTime?
+  banReason        String?
+  banExpires       DateTime?
+
+  sessions      Session[]
+  accounts      Account[]
+  twofactors    TwoFactor[]
+  uploadedMedia Media[]     @relation("UploadedBy")
+  assignedLeads Lead[]      @relation("AssignedTo")
+  roleData      Role?       @relation(fields: [roleId], references: [id])
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  userId         String
+  impersonatedBy String?
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+model TwoFactor {
+  id          String @id
+  secret      String
+  backupCodes String
+  userId      String @unique
+  user        User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([secret])
+  @@map("twoFactor")
+}
+
+model RateLimit {
+  id          String  @id
+  key         String?
+  count       Int?
+  lastRequest BigInt?
+
+  @@map("rateLimit")
+}
+
+// ============================================================
+// RBAC
+// ============================================================
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  level       Int      @default(1)
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("role")
+}
+
+model Permission {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  section     String
+  action      String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+
+  rolePermissions RolePermission[]
+
+  @@index([section])
+  @@map("permission")
+}
+
+model RolePermission {
+  id           String   @id @default(uuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+  @@map("role_permission")
+}
+
+// ============================================================
+// Media
+// ============================================================
+
+model Media {
+  id           String   @id @default(uuid())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  path         String
+  url          String
+  uploadedById String?
+  uploadedBy   User?    @relation("UploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  projectImages         ProjectImage[]
+  newsImages            News[]
+  serviceImages         Service[]
+  projectPreviousImages Project[]                  @relation("ProjectPrevious")
+  activityPoints        ActivityWhatWeBuildPoint[]
+
+  @@index([uploadedById])
+  @@map("media")
+}
+
+// ============================================================
+// Site settings (key/value: logo, tagline, contacts, etc.)
+// ============================================================
+
+model SiteSettings {
+  id    String @id @default(uuid())
+  key   String @unique
+  value String @db.Text
+
+  @@map("site_settings")
+}
+
+// ============================================================
+// Domain — projects
+// ============================================================
+
+model Project {
+  id               String    @id @default(uuid())
+  title            String
+  slug             String    @unique
+  description      String    @db.Text
+  shortDescription String?   @db.Text
+  activityId       String
+  activity         Activity  @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  area             Float?
+  city             String?
+  address          String?
+  latitude         Float?
+  longitude        Float?
+  completedAt      DateTime?
+  characteristics  Json      @default("[]")
+  published        Boolean   @default(true)
+  previousImageId  String?
+  previousImage    Media?    @relation("ProjectPrevious", fields: [previousImageId], references: [id], onDelete: SetNull)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  images               ProjectImage[]
+  homeBlockManualLinks HomeBlockProject[]
+  activityManualLinks  ActivityManualProject[]
+
+  @@index([activityId])
+  @@index([completedAt])
+  @@index([published])
+  @@map("project")
+}
+
+model ProjectImage {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  mediaId   String
+  media     Media    @relation(fields: [mediaId], references: [id], onDelete: Restrict)
+  order     Int      @default(0)
+  isMain    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([projectId])
+  @@index([mediaId])
+  @@map("project_image")
+}
+
+// ============================================================
+// Activities (services directions) and their nested services
+// ============================================================
+
+model Activity {
+  id          String  @id @default(uuid())
+  title       String
+  slug        String  @unique
+  description String  @db.Text
+  color       String  @default("#f97316")
+  iconSvg     String? @db.Text
+  iconWidth   Int     @default(24)
+  iconHeight  Int     @default(24)
+  order       Int     @default(0)
+  published   Boolean @default(true)
+
+  realizationSteps Json                @default("[]")
+  sliderMode       HomeBlockSliderMode @default(latest_by_category)
+  sliderLimit      Int                 @default(8)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  services          Service[]
+  projects          Project[]
+  homeBlocks        HomeBlock[]
+  whatWeBuildPoints ActivityWhatWeBuildPoint[]
+  manualProjects    ActivityManualProject[]
+
+  @@map("activity")
+}
+
+model ActivityWhatWeBuildPoint {
+  id         String   @id @default(uuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  text       String
+  iconId     String?
+  icon       Media?   @relation(fields: [iconId], references: [id], onDelete: SetNull)
+  order      Int      @default(0)
+
+  @@index([activityId])
+  @@map("activity_what_we_build_point")
+}
+
+model ActivityManualProject {
+  id         String   @id @default(uuid())
+  activityId String
+  activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  order      Int      @default(0)
+
+  @@unique([activityId, projectId])
+  @@index([activityId])
+  @@map("activity_manual_project")
+}
+
+model Service {
+  id          String   @id @default(uuid())
+  activityId  String
+  activity    Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String
+  description String   @db.Text
+  imageId     String?
+  image       Media?   @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  order       Int      @default(0)
+  published   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([activityId, slug])
+  @@index([activityId])
+  @@map("service")
+}
+
+// ============================================================
+// News
+// ============================================================
+
+model News {
+  id          String    @id @default(uuid())
+  title       String
+  slug        String    @unique
+  excerpt     String?   @db.Text
+  content     String    @db.Text
+  imageId     String?
+  image       Media?    @relation(fields: [imageId], references: [id], onDelete: SetNull)
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  homeBlocks HomeBlock[]
+
+  @@index([published])
+  @@map("news")
+}
+
+// ============================================================
+// Leads (заявки)
+// ============================================================
+
+enum LeadStatus {
+  new
+  in_progress
+  done
+  archived
+}
+
+model Lead {
+  id           String     @id @default(uuid())
+  name         String
+  phone        String
+  email        String?
+  message      String?    @db.Text
+  source       String?
+  status       LeadStatus @default(new)
+  assignedToId String?
+  assignedTo   User?      @relation("AssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  note         String?    @db.Text
+  hidden       Boolean    @default(false)
+  notes        LeadNote[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([status])
+  @@index([assignedToId])
+  @@index([phone])
+  @@index([hidden])
+  @@map("lead")
+}
+
+// ============================================================
+// Home page blocks configuration
+// ============================================================
+
+enum HomeBlockSliderMode {
+  manual
+  latest
+  latest_by_category
+}
+
+model HomeBlock {
+  id         String              @id @default(uuid())
+  key        String              @unique
+  title      String?
+  subtitle   String?             @db.Text
+  mode       HomeBlockSliderMode @default(latest)
+  activityId String?
+  activity   Activity?           @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  limit      Int                 @default(6)
+  newsId     String?
+  news       News?               @relation(fields: [newsId], references: [id], onDelete: SetNull)
+  config     Json                @default("{}")
+  updatedAt  DateTime            @updatedAt
+
+  manualProjects HomeBlockProject[]
+
+  @@map("home_block")
+}
+
+model HomeBlockProject {
+  id          String    @id @default(uuid())
+  homeBlockId String
+  homeBlock   HomeBlock @relation(fields: [homeBlockId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  order       Int       @default(0)
+
+  @@unique([homeBlockId, projectId])
+  @@index([homeBlockId])
+  @@map("home_block_project")
+}
+
+// ============================================================
+// Footer + social links
+// ============================================================
+
+model FooterColumn {
+  id        String   @id @default(uuid())
+  title     String
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  links FooterLink[]
+
+  @@map("footer_column")
+}
+
+model FooterLink {
+  id        String       @id @default(uuid())
+  columnId  String
+  column    FooterColumn @relation(fields: [columnId], references: [id], onDelete: Cascade)
+  label     String
+  href      String
+  order     Int          @default(0)
+  createdAt DateTime     @default(now())
+
+  @@index([columnId])
+  @@map("footer_link")
+}
+
+model SocialLink {
+  id        String   @id @default(uuid())
+  name      String
+  href      String
+  iconSvg   String?  @db.Text
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("social_link")
+}
+
+model Page {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  title     String
+  content   String   @db.Text
+  published Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([published])
+  @@map("page")
+}
+
+model LeadNote {
+  id         String   @id @default(uuid())
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  authorId   String?
+  authorName String
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+
+  @@index([leadId])
+  @@map("lead_note")
+}
+
+model LeadBlacklist {
+  id          String   @id @default(uuid())
+  phone       String   @unique
+  reason      String?  @db.Text
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([phone])
+  @@map("lead_blacklist")
+}

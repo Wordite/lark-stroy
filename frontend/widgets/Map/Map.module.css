@@ -1,0 +1,160 @@
+.section {
+  background: var(--journey-section-bg);
+}
+
+.mapShape {
+  position: absolute;
+  left: 50%;
+  top: -5%;
+  z-index: 0;
+  width: 110%;
+  height: 110%;
+  transform: translateX(-50%);
+  color: var(--journey-map-shape-bg);
+  pointer-events: none;
+}
+
+.mapImage {
+  position: relative;
+  z-index: 1;
+  filter: var(--journey-map-filter);
+}
+
+.cityPin {
+  box-shadow: var(--journey-pin-shadow);
+}
+
+.cityPinActive {
+  box-shadow: 0 0 0 0.25rem rgba(243, 188, 24, 0.55), 0 0.5rem 1.5rem rgba(0, 0, 0, 0.45);
+}
+
+.sliderBtn {
+  box-shadow: var(--journey-pin-shadow);
+}
+
+/* Панорамирование карты к текущему городу — только на мобиле. На десктопе
+   media-query не срабатывает, transform не применяется (карта целиком). */
+@media (max-width: 767px) {
+  .mapBoxPan {
+    transform: translate(var(--pan-x, 0), var(--pan-y, 0));
+    transition: transform 0.6s ease;
+  }
+}
+
+.landmark {
+  pointer-events: auto;
+  cursor: default;
+}
+
+.landmarkTip {
+  box-shadow: var(--journey-pin-shadow);
+}
+
+/* Карточка въезжает слева, когда птица садится в город */
+@keyframes cardSwapIn {
+  from {
+    opacity: 0;
+    transform: translateX(-1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cardSwap {
+  animation: cardSwapIn 0.45s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* Золотой след птицы: проявляется штрихом за полётом и остаётся навсегда */
+.trail {
+  fill: none;
+  stroke: #f3bc18;
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.95;
+  filter: drop-shadow(0 0 0.4rem rgba(243, 188, 24, 0.65));
+}
+
+.bird {
+  filter: drop-shadow(0 0.7rem 0.7rem rgba(0, 0, 0, 0.3));
+  will-change: transform;
+}
+
+/* Сонар-кольцо при посадке птицы; масштаб и прозрачность анимирует gsap */
+.pulseRing {
+  transform: translate(-50%, -50%);
+  border: 0.14rem solid rgba(243, 188, 24, 0.9);
+  border-radius: 9999px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Слетающие пёрышки */
+.feathers {
+  filter: drop-shadow(0 0.15rem 0.25rem rgba(0, 0, 0, 0.35));
+}
+
+/* Сцена «стройка → ангар» над точкой: лёгкая тень силуэта для объёма */
+.buildScene {
+  filter: drop-shadow(0 0.12rem 0.18rem rgba(0, 0, 0, 0.16));
+  z-index: 5;
+}
+
+.phrase {
+  transform: translate(-100%, -50%);
+  font-size: 1.3rem;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--foreground);
+  text-shadow: 0 0 1.2rem rgba(243, 188, 24, 0.35);
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .phrase {
+    font-size: 1.45rem;
+  }
+}
+
+.titleWrap {
+  position: absolute;
+  top: 7.5rem;
+  right: var(--container-offset);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+@media (max-width: 767px) {
+  .titleWrap {
+    left: 0;
+    right: 0;
+    top: 0;
+    align-items: center;
+    text-align: center;
+    padding: 8rem var(--container-offset) 1.5rem;
+    background: none;
+    position: absolute;
+  }
+
+  .titleWrap::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 17rem;
+    background: linear-gradient(
+      to bottom,
+      var(--journey-section-bg-solid) 0%,
+      var(--journey-section-bg-solid) 38%,
+      var(--journey-title-fade) 100%
+    );
+    z-index: -1;
+    pointer-events: none;
+  }
+}
